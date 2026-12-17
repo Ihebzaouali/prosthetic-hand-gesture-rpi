@@ -222,7 +222,7 @@ Use `1`, `2`, … if your camera is not the first video device.
 
 ## 🚀 Future Improvements
 
-- Bridge this hardware to ROS 2 (see the [simulation repo](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim), which already uses `ros2_control`)
+- Sim-to-real: drive this hardware from the ROS 2 control stack validated in the [simulation repo](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim)
 - Option to ignore the `None` gesture and hold the last pose instead of moving the servos
 - Support multiple hands simultaneously
 - Add more gestures with a custom model (e.g. MediaPipe Model Maker)
