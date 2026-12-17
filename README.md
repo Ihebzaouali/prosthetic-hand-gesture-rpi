@@ -99,13 +99,13 @@ pip install mediapipe opencv-python numpy pyserial
 
 - Open DroidCam and leave it running.
 - Make sure the phone and the Raspberry Pi are on the **same Wi-Fi network**.
-- Note the video URL shown by DroidCam. `optimized_control.py` currently uses:
+- Note the video URL shown by DroidCam, for example:
 
   ```text
   http://192.168.1.12:4747/video_feed
   ```
 
-- The URL is hard-coded in `run()` (`cv2.VideoCapture(...)`). Update the IP to your phone's address; it can change whenever the router reassigns it.
+- Pass it with `--url` (the default is the URL above). Use your phone's address; it can change whenever the router reassigns it.
 
 ### 2. Activate the Python environment
 
@@ -125,7 +125,7 @@ Typical results: `/dev/ttyACM0` (Uno/Mega) or `/dev/ttyUSB0` (clones). If you ge
 ### 4. Run the script
 
 ```bash
-python3 optimized_control.py --arduinoPort /dev/ttyACM0
+python3 optimized_control.py --url http://<phone-ip>:4747/video_feed --arduinoPort /dev/ttyACM0
 ```
 
 - Replace `/dev/ttyACM0` with your actual port (it is also the default).
@@ -142,7 +142,7 @@ python3 optimized_control.py --arduinoPort /dev/ttyACM0
 | `--minHandDetectionConfidence` | `0.5` | Minimum hand detection confidence |
 | `--minHandPresenceConfidence` | `0.5` | Minimum hand presence confidence |
 | `--minTrackingConfidence` | `0.5` | Minimum tracking confidence |
-| `--cameraId` | `0` | Camera index (unused with the DroidCam feed) |
+| `--url` | `http://192.168.1.12:4747/video_feed` | Video source: DroidCam URL, or a camera index such as `0` for a USB webcam |
 | `--frameWidth` / `--frameHeight` | `320` / `240` | Capture size (capped at 320×240 for performance) |
 | `--arduinoPort` | `/dev/ttyACM0` | Arduino serial port |
 
@@ -194,7 +194,7 @@ The pretrained model recognizes `None`, `Closed_Fist`, `Open_Palm`, `Pointing_Up
 
 ### Alternative: continuous finger angles
 
-Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. In the servo control block, comment out the `gesture_to_servo_positions(...)` line and uncomment `calculate_finger_angles(hand_landmarks)`. It must return the angles in the same order as `CHANNEL_ORDER` and the same range as the table above (90° open → 180° closed). This mode is experimental and needs calibration, especially for the thumb.
+Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. Set `USE_CONTINUOUS_ANGLES = True` at the top of the file. The angles are returned in `CHANNEL_ORDER` and use the same range as the table above (90° open → 180° closed). This mode is experimental (2D bend angles) and needs calibration.
 
 ---
 
@@ -210,20 +210,19 @@ Instead of fixed positions per gesture, `optimized_control.py` can compute servo
 
 ## 📷 Using a USB webcam
 
-In `optimized_control.py`, replace the DroidCam URL with the camera index that `run()` already receives:
+Pass the camera index instead of a URL:
 
-```python
-cap = cv2.VideoCapture(camera_id)  # instead of the DroidCam URL
+```bash
+python3 optimized_control.py --url 0
 ```
 
-Then run with `--cameraId 0` (or the index of your camera).
+Use `1`, `2`, … if your camera is not the first video device.
 
 ---
 
 ## 🚀 Future Improvements
 
 - Bridge this hardware to ROS 2 (see the [simulation repo](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim), which already uses `ros2_control`)
-- Add a `--url` command-line option for the camera feed instead of the hard-coded DroidCam IP
 - Option to ignore the `None` gesture and hold the last pose instead of moving the servos
 - Support multiple hands simultaneously
 - Add more gestures with a custom model (e.g. MediaPipe Model Maker)
