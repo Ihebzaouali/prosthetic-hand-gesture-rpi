@@ -1,5 +1,7 @@
 # ✋ Hand Gesture Recognition & Servo Control
 
+> 🖥️ **Looking for the simulation version?** ROS 2 + Gazebo digital twin of the hand: [prosthetic-hand-gesture-sim](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim).
+
 A real-time **hand gesture recognition system** built with **MediaPipe** that reproduces gestures on physical servos through an **Arduino** and a **PCA9685** servo driver.
 Tested on a **Raspberry Pi 4 (4 GB RAM)** using a **phone camera over Wi-Fi (DroidCam)** as the video input.
 
@@ -10,9 +12,18 @@ Tested on a **Raspberry Pi 4 (4 GB RAM)** using a **phone camera over Wi-Fi (Dro
 ## 🧠 Overview
 
 - Real-time hand landmark detection and gesture classification with **MediaPipe**, using Google's pretrained Gesture Recognizer model (`gesture_recognizer.task`).
-- Serial link from the Raspberry Pi to an **Arduino**, which drives 5 servos (thumb → pinky) through a **PCA9685** over I²C.
+- Serial link from the Raspberry Pi to an **Arduino**, which drives 5 servos through a **PCA9685** over I²C.
 - **Gesture stability logic**: a gesture must be detected with confidence > 0.7 for **5 consecutive results** before a command is sent, and commands are rate-limited to one per 0.1 s. This avoids false servo movements.
 - **Smooth motion** on the Arduino side: servos move toward the target in 2° steps every 20 ms instead of jumping.
+
+---
+
+## 🔗 Related repository
+
+| Repo | Description |
+|------|-------------|
+| **This repo** | Real hardware: Raspberry Pi + Arduino + PCA9685 + servos |
+| [prosthetic-hand-gesture-sim](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim) | Simulation: ROS 2 Humble + Gazebo digital twin of the same hand, with the same gesture set |
 
 ---
 
@@ -28,6 +39,7 @@ iheb_hand_gesture_recognition/
 ├── optimized_recognition.py       # Optimized recognition (higher FPS, cleaner output)
 ├── optimized_control.py           # Full system: gesture recognition + servo control
 ├── requirements.txt               # Pinned Python dependencies
+├── LICENSE
 └── README.md
 ```
 
@@ -142,8 +154,10 @@ python3 optimized_control.py --arduinoPort /dev/ttyACM0
 
 1. Install the **Adafruit PWM Servo Driver Library** in the Arduino IDE.
 2. Open `Arduino/servo_control/servo_control.ino` and upload it to the board.
-3. Wire the servos to PCA9685 channels **0–4** in this order: thumb, index, middle, ring, pinky.
+3. Wire the servos to PCA9685 channels **0–4** in this order: **thumb, pinky, index, middle, ring**.
 4. If the servo range is off, adjust `SERVOMIN` (150) and `SERVOMAX` (600) in the sketch for your servos.
+
+> ⚠️ **Channel order.** The channel order is **thumb (0), pinky (1), index (2), middle (3), ring (4)**, not the anatomical thumb → pinky order. Every 5-value list in this project (serial command, mapping table, `gesture_to_servo_positions()`) uses this order. If you rewire your hand, update them together.
 
 ### Serial protocol
 
@@ -151,17 +165,19 @@ python3 optimized_control.py --arduinoPort /dev/ttyACM0
 |-----------|-------|
 | Baud rate | `9600` (8N1) |
 | Line ending | `\n` |
-| Servo command | `S,<thumb>,<index>,<middle>,<ring>,<pinky>` with angles 0–180 (clamped by the Arduino) |
+| Servo command | `S,<thumb>,<pinky>,<index>,<middle>,<ring>` with angles 0–180 (clamped by the Arduino) |
 | Other commands | `STOP` (hold current positions), `HOME` (all servos to 90°), `STATUS` (print current positions) |
 
 Example: `S,90,90,90,90,90\n`. The Python script only sends `S,...`; the other commands can be typed in the Arduino Serial Monitor for testing.
 
+**Quick wiring test:** send `S,90,180,180,180,180` and check that only the thumb stays open, then do the same for each channel in turn.
+
 ### Gesture → servo mapping
 
-Angles per servo, in the order thumb, index, middle, ring, pinky (defined in `gesture_to_servo_positions()` in `optimized_control.py`):
+`90°` = finger open, `180°` = finger closed. Columns follow the channel order above (defined in `gesture_to_servo_positions()` in `optimized_control.py`):
 
-| Gesture | Thumb | Index | Middle | Ring | Pinky |
-|---------|:-----:|:-----:|:------:|:----:|:-----:|
+| Gesture | Thumb | Pinky | Index | Middle | Ring |
+|---------|:-----:|:-----:|:-----:|:------:|:----:|
 | `Open_Palm` | 90 | 90 | 90 | 90 | 90 |
 | `Closed_Fist` | 180 | 180 | 180 | 180 | 180 |
 | `Pointing_Up` | 180 | 180 | 90 | 180 | 180 |
@@ -170,11 +186,15 @@ Angles per servo, in the order thumb, index, middle, ring, pinky (defined in `ge
 | `ILoveYou` | 90 | 90 | 90 | 180 | 180 |
 | `None` | 20 | 20 | 20 | 20 | 20 |
 
+For example, `Pointing_Up` keeps only the index open, `Victory` index and middle, and `ILoveYou` thumb, index and pinky.
+
 The pretrained model recognizes `None`, `Closed_Fist`, `Open_Palm`, `Pointing_Up`, `Thumb_Down`, `Thumb_Up`, `Victory` and `ILoveYou`. Any gesture without an entry above (currently `Thumb_Down`) falls back to `90` on all servos.
+
+> `None` (no gesture recognized) moves all servos to 20°, a different pose from `Open_Palm`. Expect the hand to move whenever the model returns `None`.
 
 ### Alternative: continuous finger angles
 
-Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. In the servo control block, comment out the `gesture_to_servo_positions(...)` line and uncomment `calculate_finger_angles(hand_landmarks)`.
+Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. In the servo control block, comment out the `gesture_to_servo_positions(...)` line and uncomment `calculate_finger_angles(hand_landmarks)`. It must return the angles in the same channel order (thumb, pinky, index, middle, ring).
 
 ---
 
@@ -202,16 +222,18 @@ Then run with `--cameraId 0` (or the index of your camera).
 
 ## 🚀 Future Improvements
 
+- Bridge this hardware to ROS 2 (see the [simulation repo](https://github.com/Ihebzaouali/prosthetic-hand-gesture-sim), which already uses `ros2_control`)
+- Add a `--url` command-line option for the camera feed instead of the hard-coded DroidCam IP
+- Option to ignore the `None` gesture and hold the last pose instead of moving the servos
 - Support multiple hands simultaneously
 - Add more gestures with a custom model (e.g. MediaPipe Model Maker)
-- Integrate with ROS 2 for robotic applications
 - Develop a GUI for visualization
 - Test on more powerful boards (e.g. NVIDIA Jetson) to improve performance and enable real-time multi-hand recognition
 
 ---
 
 ## 📄 License
- 
+
 This project is released under the [MIT License](LICENSE).
- 
+
 Parts of `optimized_control.py` are adapted from the MediaPipe Gesture Recognizer example (© The MediaPipe Authors, Apache License 2.0).
