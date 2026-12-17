@@ -154,10 +154,10 @@ python3 optimized_control.py --arduinoPort /dev/ttyACM0
 
 1. Install the **Adafruit PWM Servo Driver Library** in the Arduino IDE.
 2. Open `Arduino/servo_control/servo_control.ino` and upload it to the board.
-3. Wire the servos to PCA9685 channels **0–4** in this order: **thumb, pinky, index, middle, ring**.
+3. Wire the 5 servos to PCA9685 channels **0–4**, then set `CHANNEL_ORDER` in `optimized_control.py` to match **your** wiring (see the note below).
 4. If the servo range is off, adjust `SERVOMIN` (150) and `SERVOMAX` (600) in the sketch for your servos.
 
-> ⚠️ **Channel order.** The channel order is **thumb (0), pinky (1), index (2), middle (3), ring (4)**, not the anatomical thumb → pinky order. Every 5-value list in this project (serial command, mapping table, `gesture_to_servo_positions()`) uses this order. If you rewire your hand, update them together.
+> ⚠️ **Channel order depends on your wiring.** `CHANNEL_ORDER` in `optimized_control.py` lists which finger is on PCA9685 channel 0, 1, 2, 3, 4. The default is `['thumb', 'pinky', 'index', 'middle', 'ring']` (the author's hand). If your servos are wired differently, edit this list instead of the gesture table; the code converts gestures (defined per finger) into the right channel order.
 
 ### Serial protocol
 
@@ -165,25 +165,25 @@ python3 optimized_control.py --arduinoPort /dev/ttyACM0
 |-----------|-------|
 | Baud rate | `9600` (8N1) |
 | Line ending | `\n` |
-| Servo command | `S,<thumb>,<pinky>,<index>,<middle>,<ring>` with angles 0–180 (clamped by the Arduino) |
+| Servo command | `S,<ch0>,<ch1>,<ch2>,<ch3>,<ch4>` with one angle (0–180, clamped by the Arduino) per PCA9685 channel |
 | Other commands | `STOP` (hold current positions), `HOME` (all servos to 90°), `STATUS` (print current positions) |
 
 Example: `S,90,90,90,90,90\n`. The Python script only sends `S,...`; the other commands can be typed in the Arduino Serial Monitor for testing.
 
-**Quick wiring test:** send `S,90,180,180,180,180` and check that only the thumb stays open, then do the same for each channel in turn.
+**Wiring test:** send `S,90,180,180,180,180` in the Arduino Serial Monitor. The finger that stays open is on channel 0. Repeat with the `90` moved to each position to find the finger on every channel, then set `CHANNEL_ORDER` accordingly.
 
 ### Gesture → servo mapping
 
-`90°` = finger open, `180°` = finger closed. Columns follow the channel order above (defined in `gesture_to_servo_positions()` in `optimized_control.py`):
+`90°` = finger open, `180°` = finger closed. Gestures are defined per finger and converted to channel order through `CHANNEL_ORDER` (see `gesture_to_servo_positions()` in `optimized_control.py`):
 
-| Gesture | Thumb | Pinky | Index | Middle | Ring |
-|---------|:-----:|:-----:|:-----:|:------:|:----:|
+| Gesture | Thumb | Index | Middle | Ring | Pinky |
+|---------|:-----:|:-----:|:------:|:----:|:-----:|
 | `Open_Palm` | 90 | 90 | 90 | 90 | 90 |
 | `Closed_Fist` | 180 | 180 | 180 | 180 | 180 |
-| `Pointing_Up` | 180 | 180 | 90 | 180 | 180 |
+| `Pointing_Up` | 180 | 90 | 180 | 180 | 180 |
 | `Thumb_Up` | 90 | 180 | 180 | 180 | 180 |
-| `Victory` | 180 | 180 | 90 | 90 | 180 |
-| `ILoveYou` | 90 | 90 | 90 | 180 | 180 |
+| `Victory` | 180 | 90 | 90 | 180 | 180 |
+| `ILoveYou` | 90 | 90 | 180 | 180 | 90 |
 | `None` | 20 | 20 | 20 | 20 | 20 |
 
 For example, `Pointing_Up` keeps only the index open, `Victory` index and middle, and `ILoveYou` thumb, index and pinky.
@@ -194,7 +194,7 @@ The pretrained model recognizes `None`, `Closed_Fist`, `Open_Palm`, `Pointing_Up
 
 ### Alternative: continuous finger angles
 
-Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. In the servo control block, comment out the `gesture_to_servo_positions(...)` line and uncomment `calculate_finger_angles(hand_landmarks)`. It must return the angles in the same channel order (thumb, pinky, index, middle, ring).
+Instead of fixed positions per gesture, `optimized_control.py` can compute servo angles directly from the hand landmarks. In the servo control block, comment out the `gesture_to_servo_positions(...)` line and uncomment `calculate_finger_angles(hand_landmarks)`. It must return the angles in the same order as `CHANNEL_ORDER` and the same range as the table above (90° open → 180° closed). This mode is experimental and needs calibration, especially for the thumb.
 
 ---
 
